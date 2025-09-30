@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitor de Pedidos - Padaria</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f7fafc;
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            max-width: 700px;
+            margin: 40px auto;
+            background: #fff;
+            border-radius: 12px;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.07);
+            padding: 32px 24px;
+        }
+        h1 {
+            text-align: center;
+            color: #764ba2;
+            margin-bottom: 8px;
+        }
+        .status {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+        .status span {
+            display: inline-block;
+            padding: 6px 16px;
+            border-radius: 16px;
+            color: #fff;
+            font-weight: bold;
+            font-size: 0.95em;
+        }
+        .conectado { background: #48bb78; }
+        .desconectado { background: #f56565; }
+        .pedidos-lista {
+            margin-top: 24px;
+        }
+        .pedido {
+            border-bottom: 1px solid #eee;
+            padding: 18px 0;
+        }
+        .pedido:last-child { border-bottom: none; }
+        .pedido-cabecalho {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .pedido-nome {
+            font-weight: bold;
+            color: #2d3748;
+            font-size: 1.1em;
+        }
+        .pedido-tipo {
+            background: #4299e1;
+            color: #fff;
+            border-radius: 12px;
+            padding: 2px 12px;
+            font-size: 0.9em;
+            text-transform: uppercase;
+        }
+        .pedido-info {
+            color: #4a5568;
+            font-size: 0.97em;
+            margin-bottom: 6px;
+        }
+        .pedido-itens {
+            margin-top: 8px;
+            margin-left: 8px;
+        }
+        .pedido-item {
+            font-size: 0.97em;
+            color: #555;
+            margin-bottom: 2px;
+        }
+        .pedido-valor {
+            color: #38a169;
+            font-weight: bold;
+            font-size: 1.1em;
+        }
+        .empty {
+            text-align: center;
+            color: #aaa;
+            margin: 40px 0;
+        }
+        .btn-limpar {
+            display: block;
+            margin: 0 auto 16px auto;
+            background: #e53e3e;
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            padding: 8px 20px;
+            font-size: 1em;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+        .btn-limpar:hover { background: #c53030; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🍞 Pedidos da Padaria</h1>
+        <div class="status">
+            <span id="connectionStatus" class="desconectado">Conectando...</span>
+        </div>
+        <button class="btn-limpar" onclick="limparPedidos()">🗑️ Limpar pedidos</button>
+        <div id="pedidosLista" class="pedidos-lista">
+            <div class="empty">Aguardando pedidos...</div>
+        </div>
+    </div>
+    <script>
+        const socket = io();
+        let pedidos = [];
+
+        const connectionStatus = document.getElementById('connectionStatus');
+        const pedidosLista = document.getElementById('pedidosLista');
+
+        socket.on('connect', () => {
+            connectionStatus.textContent = 'Conectado';
+            connectionStatus.className = 'conectado';
+        });
+
+        socket.on('disconnect', () => {
+            connectionStatus.textContent = 'Desconectado';
+            connectionStatus.className = 'desconectado';
+        });
+
+        socket.on('novo-pedido', (pedido) => {
+            pedidos.unshift(pedido);
+            renderizarPedidos();
+        });
+
+        socket.on('lista-pedidos', (lista) => {
+            pedidos = Array.isArray(lista) ? lista : [];
+            renderizarPedidos();
+        });
+
+        socket.on('pedidos-limpos', () => {
+            pedidos = [];
+            renderizarPedidos();
+        });
+
+        function formatarValor(valor) {
+            return new Intl.NumberFormat('pt-BR', {
+                style: 'currency',
+                currency: 'BRL'
+            }).format(valor);
+        }
+
+        function renderizarPedidos() {
+            if (!pedidos.length) {
+                pedidosLista.innerHTML = `<div class="empty">Aguardando pedidos...</div>`;
+                return;
+            }
+            pedidosLista.innerHTML = pedidos.map(pedido => {
+                return `
+                <div class="pedido">
+                    <div class="pedido-cabecalho">
+                        <span class="pedido-nome">👤 ${pedido.nomeCliente}</span>
+                        <span class="pedido-tipo">${pedido.tipo}</span>
+                    </div>
+                    <div class="pedido-info">
+                        <span>Data: ${pedido.data}</span> |
+                        <span>Total: <span class="pedido-valor">${formatarValor(pedido.valor)}</span></span>
+                    </div>
+                    <div class="pedido-itens">
+                        <strong>Itens:</strong>
+                        <ul style="margin: 4px 0 0 16px; padding: 0;">
+                            ${pedido.itensPedido.map(item => `
+                                <li class="pedido-item">
+                                    ${item.quantidadeProduto}x ${item.nomeProduto} (${formatarValor(item.precoProduto)} cada) = <strong>${formatarValor(item.precoTotal)}</strong>
+                                </li>
+                            `).join('')}
+                        </ul>
+                    </div>
+                </div>
+                `;
+            }).join('');
+        }
+
+        async function limparPedidos() {
+            if (!confirm('Limpar todos os pedidos?')) return;
+            try {
+                await fetch('/api/limpar-pedidos', { method: 'POST' });
+            } catch (e) {
+                alert('Erro ao limpar pedidos');
+            }
+        }
+    </script>
+</body>
+</html>
