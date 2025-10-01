@@ -1,5 +1,3 @@
-# 🍞 Monitor de Pedidos da Padaria com RabbitMQ
-
 🧑‍🤝‍🧑 Integrante
 
 Nome completo: Samara Lisboa Bueno
